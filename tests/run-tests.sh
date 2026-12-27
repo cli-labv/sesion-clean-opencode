@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # tests/run-tests.sh
-# Pruebas de start.sh contra una base de datos de EJEMPLO.
+# Pruebas de cleanup-sessions.sh contra una base de datos de EJEMPLO.
 # No toca tu base real: crea un entorno temporal y un 'opencode' falso en PATH.
 #
 # Uso: ./tests/run-tests.sh
@@ -9,7 +9,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SCRIPT="$ROOT/start.sh"
+SCRIPT="$ROOT/cleanup-sessions.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -84,23 +84,8 @@ PY
 KEEP="$TMP/keep-sessions.txt"
 run() { KEEP_FILE="$KEEP" "$SCRIPT" "$@"; }
 
-echo "== --init-list"
-out="$(run --init-list)"
-grep -q '^ses_keep0000000000000000000001' "$KEEP" \
-  && ok "genera la lista con las sesiones" || fail "no genero la lista"
-assert_contains "$out" "sesiones raiz" "informa cuantas sesiones raiz hay"
-
-# Solo conservamos la primera raiz; el resto (incluida su hija) debe caer.
-cat > "$KEEP" <<'EOF'
-# prueba
-ses_keep0000000000000000000001
-EOF
-
-echo "== dry-run"
-out="$(run)"
-assert_contains "$out" "A conservar           : 1" "cuenta 1 a conservar"
-assert_contains "$out" "A borrar              : 3" "cuenta 3 a borrar"
-assert_contains "$out" "MODO SIMULACION" "no borra sin --apply"
+# Quita secuencias ANSI/escape para poder asertar sobre texto plano
+strip_ansi() { sed 's/\x1b\[[0-9;]*[A-Za-z]//g'; }
 
 count() { python3 - "$DB" "$1" <<'PY'
 import sqlite3, sys
@@ -108,10 +93,28 @@ c = sqlite3.connect(sys.argv[1])
 print(c.execute(f"SELECT count(*) FROM {sys.argv[2]}").fetchone()[0])
 PY
 }
-assert_eq "4" "$(count session_v2)" "dry-run no modifica la DB"
+
+echo "== --init-list"
+out="$(run --init-list | strip_ansi)"
+grep -q '^ses_keep0000000000000000000001' "$KEEP" \
+  && ok "genera la lista con las sesiones" || fail "no genero la lista"
+assert_contains "$out" "sesiones raíz" "informa cuantas sesiones raiz hay"
+
+# Solo conservamos la primera raiz; el resto (incluida su hija) debe caer.
+cat > "$KEEP" <<'EOF'
+# prueba
+ses_keep0000000000000000000001
+EOF
+
+echo "== sin --apply (solo simulacion/ayuda)"
+out="$(run | strip_ansi)"
+assert_contains "$out" "--apply" "indica que hace falta --apply"
+assert_eq "4" "$(count session_v2)" "sin --apply no modifica la DB"
 
 echo "== --apply (modo estricto)"
-run --apply --yes --no-backup >/dev/null
+out="$(run --apply --yes --no-backup | strip_ansi)"
+assert_contains "$out" "Conservar: 1" "resume 1 a conservar"
+[[ "$out" =~ Borrar:\ +3 ]] && ok "resume 3 a borrar" || fail "resume 3 a borrar (no encontrado)"
 assert_eq "1" "$(count session_v2)" "sobrevive solo la sesion listada"
 assert_eq "1" "$(count session)" "borra tambien de la tabla legada"
 assert_eq "1" "$(count message)" "borra mensajes en cascada"
