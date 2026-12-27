@@ -14,12 +14,37 @@ sin perder las que te importan.
 
 ## Instalación
 
+### Desde el repo (sin instalar)
+
 ```bash
 git clone https://github.com/<usuario>/session-cleanup.git
 cd session-cleanup
-chmod +x cleanup-sessions.sh
-cp keep-sessions.example.txt keep-sessions.txt
+./start.sh
 ```
+
+### Instalar el comando `ssc`
+
+Instala la app fuera del repo (en `~/.local/share/ssc`) y crea el comando
+`ssc`, que abre la misma interfaz que `./start.sh` desde cualquier terminal.
+La instalación es autónoma: puedes borrar el repo y `ssc` sigue funcionando.
+
+```bash
+./install.sh        # o: make install
+ssc                 # abre la app desde cualquier ruta
+```
+
+Opciones de `install.sh`: `--dir RUTA`, `--bin-dir DIR`, `--yes`.
+
+### Desinstalar
+
+```bash
+./uninstall.sh      # o: make uninstall
+```
+
+Elimina la carpeta instalada (incl. su `keep-sessions.txt` y `backups/`), el
+comando `ssc` y la línea del PATH que añadió el instalador. También hay una
+opción **Desinstalar SSC** en el menú de la app (debajo de *Salir*). El repo
+no se toca: `./start.sh` sigue disponible.
 
 ## Uso
 
@@ -102,10 +127,12 @@ idempotencia. Nunca tocan `~/.local/share/opencode/`.
 ```
 start.sh                    menú principal interactivo (punto de inicio)
 cleanup-sessions.sh         modo directo/no interactivo (aplicar borrado)
+install.sh                  instala la app y crea el comando `ssc`
+uninstall.sh                elimina por completo la instalación
 keep-sessions.example.txt   plantilla de lista blanca
 tests/run-tests.sh          tests contra una DB de ejemplo
 .github/workflows/ci.yml    CI: bash -n + ShellCheck + tests
-Makefile                    make test / lint / check / clean
+Makefile                    make test / lint / check / install / uninstall / clean
 ```
 
 ## Seguridad

@@ -65,6 +65,15 @@ struct App {
     msg: String,
 }
 
+/// Carpeta de la app (junto al ejecutable), no la del directorio actual:
+/// así `ssc` funciona igual desde cualquier terminal.
+fn app_dir() -> PathBuf {
+    env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(|| env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
+}
+
 fn get_db_path() -> Result<PathBuf> {
     if let Ok(out) = std::process::Command::new("opencode").args(["debug", "paths"]).output() {
         if out.status.success() {
@@ -196,8 +205,7 @@ fn do_cleanup(db_path: &PathBuf, keep_file: &PathBuf) -> Result<String> {
     if to_del.is_empty() {
         return Ok("Nada que borrar".to_string());
     }
-    let cwd = env::current_dir()?;
-    let backup_dir = cwd.join("backups");
+    let backup_dir = app_dir().join("backups");
     fs::create_dir_all(&backup_dir)?;
     let ts = Local::now().format("%Y%m%d_%H%M%S").to_string();
     let bkp = backup_dir.join(format!("opencode.db.{}", ts));
@@ -223,7 +231,7 @@ fn main() -> Result<()> {
 
     let db_path = get_db_path()?;
     let sessions = load_sessions(&db_path)?;
-    let mut keep_file = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let mut keep_file = app_dir();
     keep_file.push("keep-sessions.txt");
     let keep_set = load_keep(&keep_file);
 
@@ -270,6 +278,25 @@ fn main() -> Result<()> {
     Ok(())
 }
 
+/// Ejecuta uninstall.sh (junto al ejecutable) con la terminal suspendida para
+/// que el usuario pueda confirmar escribiendo BORRAR.
+fn run_uninstall_script() -> Result<bool> {
+    let exe = env::current_exe().context("ejecutable desconocido")?;
+    let script = exe.parent().context("sin carpeta del ejecutable")?.join("uninstall.sh");
+    if !script.exists() {
+        return Ok(false);
+    }
+    let _ = disable_raw_mode();
+    let _ = execute!(io::stdout(), DisableMouseCapture);
+    let status = std::process::Command::new("bash")
+        .arg(&script)
+        .status()
+        .context("no se pudo ejecutar uninstall.sh")?;
+    let _ = enable_raw_mode();
+    let _ = execute!(io::stdout(), EnableMouseCapture);
+    Ok(status.success())
+}
+
 fn run_app<B: ratatui::backend::Backend>(terminal: &mut Terminal<B>, app: &mut App) -> Result<()> {
     loop {
         terminal.draw(|f| ui(f, app))?;
@@ -285,7 +312,7 @@ fn run_app<B: ratatui::backend::Backend>(terminal: &mut Terminal<B>, app: &mut A
                         }
                     }
                     KeyCode::Down => {
-                        if app.menu_idx < 5 {
+                        if app.menu_idx < 6 {
                             app.menu_idx += 1;
                         }
                     }
@@ -355,6 +382,14 @@ fn run_app<B: ratatui::backend::Backend>(terminal: &mut Terminal<B>, app: &mut A
                             }
                             5 => {
                                 return Ok(());
+                            }
+                            6 => {
+                                let ok = run_uninstall_script().unwrap_or(false);
+                                app.msg = if ok {
+                                    "SSC desinstalada por completo".to_string()
+                                } else {
+                                    "Desinstalación cancelada, o no había instalación".to_string()
+                                };
                             }
                             _ => {}
                         }
@@ -526,6 +561,7 @@ fn ui(f: &mut Frame, app: &App) {
                 "4) Limpieza automática",
                 "5) Marcar todas y guardar",
                 "0) Salir",
+                "6) Desinstalar SSC instalada",
             ];
             let rows: Vec<Row> = items
                 .iter()

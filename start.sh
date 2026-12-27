@@ -125,6 +125,7 @@ menu_principal() {
   echo -e "  ${BLUE}${SEMIBOLD}4${RESET}) Generar/actualizar keep-sessions.txt"
   echo -e "  ${MAGENTA}${SEMIBOLD}5${RESET}) Editar keep-sessions.txt (solo las ya guardadas)"
   echo -e "  ${RED}${SEMIBOLD}0${RESET}) Salir"
+  echo -e "  ${ORANGE}${SEMIBOLD}6${RESET}) Desinstalar SSC instalada (elimina la carpeta instalada)"
   echo -e "  ${DIM}────────────────────────────────────────────────────────${RESET}"
   echo
   read -rp "  ${CYAN}>${RESET} Opción [0-5]: " choice
@@ -135,6 +136,7 @@ menu_principal() {
     4) choice="INIT" ;;
     5) choice="EDITKEE" ;;
     0|q|Q) choice="SALIR" ;;
+    6) choice="UNINST" ;;
     *) choice="VER" ;;
   esac
 
@@ -219,6 +221,11 @@ menu_principal() {
       echo "  ${GREEN}✓${RESET} Actualizado: ${CYAN}$KEEP_FILE${RESET}"
       echo; pause; return 0 ;;
     SALIR) exit 0 ;;
+    UNINST)
+      menu_clear
+      bash "$SCRIPT_DIR/uninstall.sh" || true
+      echo; pause
+      return 0 ;;
   esac
 }
 

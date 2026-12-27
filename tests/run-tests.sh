@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 #
 # tests/run-tests.sh
-# Pruebas de cleanup-sessions.sh contra una base de datos de EJEMPLO.
-# No toca tu base real: crea un entorno temporal y un 'opencode' falso en PATH.
+# Pruebas de cleanup-sessions.sh e install/uninstall contra una base de datos
+# de EJEMPLO. No toca tu base real: crea un entorno temporal y un 'opencode'
+# falso en PATH.
 #
 # Uso: ./tests/run-tests.sh
 
@@ -125,6 +126,28 @@ assert_eq "1" "$(count session_message)" "borra session_message en cascada"
 echo "== segunda ejecucion"
 out="$(run --apply --yes --no-backup)"
 assert_contains "$out" "Nada que borrar" "idempotente"
+
+echo "== install/uninstall (comando ssc)"
+INST="$TMP/inst"
+INST_BIN="$TMP/inst-bin"
+KEEP2="$TMP/keep-inst.txt"
+"$ROOT/install.sh" --dir "$INST" --bin-dir "$INST_BIN" --yes >/dev/null
+if [ -x "$INST_BIN/ssc" ]; then ok "crea el comando ssc"; else fail "crea el comando ssc"; fi
+if [ -x "$INST/session-cleanup-tui" ]; then ok "copia el binario TUI"; else fail "copia el binario TUI"; fi
+if [ -f "$INST/lib/db.sh" ]; then ok "copia lib/"; else fail "copia lib/"; fi
+# La DB ya tiene 1 sesión (las demás se borraron arriba); ssc debe verla.
+KEEP_FILE="$KEEP2" "$INST_BIN/ssc" --init-list >/dev/null
+if grep -q '^ses_keep0000000000000000000001' "$KEEP2" 2>/dev/null; then
+  ok "ssc funciona instalado (init-list)"
+else
+  fail "ssc funciona instalado (init-list)"
+fi
+"$ROOT/uninstall.sh" --dir "$INST" --bin-dir "$INST_BIN" --yes >/dev/null
+if [ ! -e "$INST" ] && [ ! -e "$INST_BIN/ssc" ]; then
+  ok "uninstall elimina la instalación completa"
+else
+  fail "uninstall elimina la instalación completa"
+fi
 
 echo
 echo "Resultado: $PASS ok, $FAIL fallos"
