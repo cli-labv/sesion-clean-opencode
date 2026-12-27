@@ -6,11 +6,19 @@ solo las sesiones que tú decidas (modo lista blanca / estricto).
 Pensado para cuando la DB acumula miles de sesiones y quieres recuperar espacio
 sin perder las que te importan.
 
+Se usa desde la terminal con `./start.sh` (o el comando `ssc` una vez
+instalado): interfaz con banner (TUI en Rust) o menú de texto, más un modo
+directo no interactivo (`cleanup-sessions.sh`) para scripts y CI.
+
 ## Requisitos
 
 - `bash` 4+ (usa arrays asociativos)
 - `python3` (accede a SQLite con la librería estándar)
 - `opencode` en el `PATH` (solo para localizar la DB)
+
+La interfaz con banner (TUI, en Rust/ratatui) viene compilada en el repo
+(`session-cleanup-tui`). Para recompilarla desde el código fuente necesitas
+`cargo` (Rust): `cd tui && cargo build --release` y copia el binario a la raíz.
 
 ## Instalación
 
@@ -48,24 +56,29 @@ no se toca: `./start.sh` sigue disponible.
 
 ## Uso
 
-### Flujo interactivo (menú al iniciar)
+### Interfaz interactiva (`./start.sh` o `ssc`)
 
-```bash
-# 1. Abre el menú principal
-./start.sh
+Con terminal interactiva abre la **TUI** (banner + menús con teclado); sin
+ella (o desde un script) usa el menú de texto. Opciones de cada interfaz:
 
-# 2. Elige una opción del menú:
-#    - VER todas las sesiones
-#    - BORRAR: borrado rápido usando keep-sessions.txt (modo estricto)
-#    - SELECCIONAR qué conservar / eliminar (multi-marca con ESPACIO)
-#    - INIT: generar keep-sessions.txt
-#    - SALIR
+| # | TUI (con terminal) | Menú de texto |
+| --- | --- | --- |
+| 1 | Ver sesiones | Ver todas las sesiones |
+| 2 | Seleccionar conservar/eliminar | Seleccionar conservar/eliminar |
+| 3 | Editar keep-sessions.txt | Limpieza automática |
+| 4 | Limpieza automática | Generar/actualizar keep-sessions.txt |
+| 5 | Marcar todas y guardar | Editar keep-sessions.txt |
+| 0 | Salir | Salir |
+| 6 | Desinstalar SSC | Desinstalar SSC |
 
-# 3. Desde el menú, genera la lista si no existe:
-#    elige INIT -> edita keep-sessions.txt -> elige BORRAR
+En la TUI: ↑↓ navegar, ENTER seleccionar, ESPACIO alternar, A/N/I marca
+todas/ninguna/invierte, ESC/q volver.
 
-# 4. Confirma el borrado (escribe BORRAR) o cancela
-```
+Flujo típico: generar la lista (opción 4 del menú de texto o
+`cleanup-sessions.sh --init-list`) → editar `keep-sessions.txt` dejando solo
+lo que quieres conservar → limpieza automática → confirmar escribiendo
+`BORRAR`. La limpieza siempre es **estricta**: solo sobreviven las IDs
+listadas.
 
 ### Flujo directo (sin menú, para scripts/CI)
 
@@ -88,11 +101,13 @@ $EDITOR keep-sessions.txt
 
 ### Opciones
 
+Válidas para `cleanup-sessions.sh` y `start.sh`/`ssc`:
+
 | Opción | Descripción |
 | --- | --- |
 | `--init-list` | Genera/regenera `keep-sessions.txt` con todas las sesiones raíz |
 | `--force` | Permite que `--init-list` sobrescriba una lista existente |
-| `--apply` | Borra de verdad (sin esta opción solo simula) |
+| `--apply` | Borra según `keep-sessions.txt` (pide confirmar escribiendo `BORRAR`); sin esta opción no se borra nada |
 | `--yes`, `-y` | No pide confirmación interactiva |
 | `--no-backup` | No hace copia de seguridad antes de borrar |
 | `--vacuum` | Compacta la DB después de borrar (recupera disco) |
@@ -104,31 +119,37 @@ $EDITOR keep-sessions.txt
 - **Modo estricto**: solo sobreviven las IDs listadas literalmente en
   `keep-sessions.txt`. Las sub-sesiones (hijas) de una sesión conservada también
   se borran; para mantener una hija, añádela a la lista.
-- Antes de `--apply` crea una copia consistente de la DB con la API de backup de
-  SQLite en `backups/<fecha>/opencode.db`.
+- Antes de borrar crea una copia de la DB en `backups/`: copia consistente con
+  la API de backup de SQLite en el modo shell (`backups/<fecha>/opencode.db`);
+  en la TUI es una copia simple junto al ejecutable.
 - Borra en cascada los registros asociados (`message`, `part`, `todo`,
   `session_message`).
 
 ## Ejemplo
 
-`keep-sessions.example.txt` es la plantilla de la lista blanca. Para probar el
-script sin arriesgar tu DB real:
+`keep-sessions.example.txt` es la plantilla de la lista blanca. Para probar la
+app sin arriesgar tu DB real:
 
 ```bash
 make test
 ```
 
 Los tests crean una SQLite de ejemplo con sesiones ficticias y un `opencode`
-falso en el `PATH`; verifican dry-run, borrado en cascada, modo estricto e
-idempotencia. Nunca tocan `~/.local/share/opencode/`.
+falso en el `PATH`; verifican que sin `--apply` no se borra nada, el borrado en
+cascada, el modo estricto, la idempotencia y el ciclo completo de
+install/uninstall del comando `ssc`. Nunca tocan `~/.local/share/opencode/`.
 
 ## Estructura
 
 ```
-start.sh                    menú principal interactivo (punto de inicio)
+start.sh                    punto de inicio: TUI con banner o menú de texto
 cleanup-sessions.sh         modo directo/no interactivo (aplicar borrado)
 install.sh                  instala la app y crea el comando `ssc`
 uninstall.sh                elimina por completo la instalación
+session-cleanup-tui         binario de la TUI (código en tui/)
+tui/                        fuente Rust de la TUI (ratatui + rusqlite)
+lib/                        funciones comunes (DB, colores, menús)
+skills/                     habilidades reutilizables (lista, whitelist, backup)
 keep-sessions.example.txt   plantilla de lista blanca
 tests/run-tests.sh          tests contra una DB de ejemplo
 .github/workflows/ci.yml    CI: bash -n + ShellCheck + tests
@@ -137,8 +158,11 @@ Makefile                    make test / lint / check / install / uninstall / cle
 
 ## Seguridad
 
-- Por defecto **no borra nada**: es dry-run hasta que pasas `--apply`.
-- Cierra opencode antes de `--apply` (o al menos antes de `--vacuum`) para evitar
+- **No se borra nada** sin `--apply` (o la opción de limpieza del menú) y sin
+  confirmar escribiendo `BORRAR` (salvo `--yes`).
+- Antes de borrar se crea una copia de la DB en `backups/` (junto al repo o a
+  la carpeta instalada), salvo que pases `--no-backup`.
+- Cierra opencode antes de borrar (o al menos antes de `--vacuum`) para evitar
   bloqueos y resultados inconsistentes.
 - `keep-sessions.txt`, `backups/` y `*.db` están en `.gitignore`: contienen tus
   IDs, títulos y datos personales. No los subas a git.
