@@ -8,6 +8,9 @@ backups/
 keep-sessions.txt
 *.bak
 
+# Build de la TUI (Rust)
+tui/target/
+
 # Basura de sistema / editores
 .DS_Store
 Thumbs.db

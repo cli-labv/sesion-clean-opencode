@@ -1,16 +1,25 @@
 #!/usr/bin/env bash
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Limpieza completa de la terminal al iniciar (el banner vive dentro de la TUI)
+if [ -t 1 ]; then
+  clear 2>/dev/null || true
+  printf '\033c'
+  tput reset 2>/dev/null || true
+fi
+
+# Limpieza de la terminal al salir, por cualquier ruta de salida
+trap '[ -t 1 ] && { clear 2>/dev/null || printf "\033c"; }' EXIT
+
 source "$SCRIPT_DIR/lib/common.sh"
-source "$SCRIPT_DIR/lib/banner.sh"
 init_colors
-banner_show
 
 if [ -x "$SCRIPT_DIR/session-cleanup-tui" ] && [ -t 0 ] && [ -t 1 ]; then
   "$SCRIPT_DIR/session-cleanup-tui" "$@"
-  clear 2>/dev/null || printf '\033[2J\033[H'
   exit $?
 fi
 
+source "$SCRIPT_DIR/lib/db.sh"
 source "$SCRIPT_DIR/lib/term_menu.sh"
 source "$SCRIPT_DIR/skills/session-list/skill.sh"
 source "$SCRIPT_DIR/skills/whitelist/skill.sh"
@@ -209,7 +218,7 @@ menu_principal() {
       menu_clear; menu_header "GUARDADO" ""
       echo "  ${GREEN}✓${RESET} Actualizado: ${CYAN}$KEEP_FILE${RESET}"
       echo; pause; return 0 ;;
-    SALIR) clear 2>/dev/null || printf '\033[2J\033[H'; exit 0 ;;
+    SALIR) exit 0 ;;
   esac
 }
 

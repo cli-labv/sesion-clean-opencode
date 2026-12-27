@@ -9,7 +9,7 @@ use ratatui::{
     backend::CrosstermBackend,
     layout::{Constraint, Direction, Layout},
     style::{Color, Modifier, Style},
-    text::Line,
+    text::{Line, Span},
     widgets::{Block, Borders, Cell, Paragraph, Row, Table, TableState},
     Frame, Terminal,
 };
@@ -22,6 +22,17 @@ use std::{
     path::PathBuf,
 };
 use unicode_width::UnicodeWidthStr;
+
+const BANNER: [&str; 7] = [
+    "███████╗███████╗     ██████╗██╗     ███████╗ █████╗ ███╗   ██╗",
+    "██╔════╝██╔════╝    ██╔════╝██║     ██╔════╝██╔══██╗████╗  ██║",
+    "███████╗███████╗    ██║     ██║     █████╗  ███████║██╔██╗ ██║",
+    "╚════██║╚════██║    ██║     ██║     ██╔══╝  ██╔══██║██║╚██╗██║",
+    "███████║███████║    ╚██████╗███████╗███████╗██║  ██║██║ ╚████║",
+    "╚══════╝╚══════╝     ╚═════╝╚══════╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═══╝",
+    "                          SS-CLEAN",
+];
+const BANNER_COLORS: [u8; 6] = [45, 51, 87, 123, 159, 195];
 
 #[derive(Clone, Debug)]
 struct Session {
@@ -486,6 +497,28 @@ fn ui(f: &mut Frame, app: &App) {
 
     match app.mode {
         Mode::Menu => {
+            let menu_chunks = Layout::default()
+                .direction(Direction::Vertical)
+                .constraints([Constraint::Length(BANNER.len() as u16 + 2), Constraint::Min(0)])
+                .split(chunks[0]);
+            let banner_lines: Vec<Line> = BANNER
+                .iter()
+                .enumerate()
+                .map(|(i, l)| {
+                    let style = if i + 1 == BANNER.len() {
+                        Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+                    } else {
+                        Style::default().fg(Color::Indexed(BANNER_COLORS[i]))
+                    };
+                    Line::from(Span::styled(*l, style))
+                })
+                .collect();
+            let banner = Paragraph::new(banner_lines).block(
+                Block::default()
+                    .borders(Borders::ALL)
+                    .border_style(Style::default().fg(Color::DarkGray)),
+            );
+            f.render_widget(banner, menu_chunks[0]);
             let items = vec![
                 "1) Ver sesiones",
                 "2) Seleccionar conservar/eliminar",
@@ -508,7 +541,7 @@ fn ui(f: &mut Frame, app: &App) {
             let info = format!("SESSION-CLEANUP | Sesiones: {} | En keep: {}", app.sessions.len(), app.keep_set.len());
             let table = Table::new(rows, [Constraint::Percentage(100)])
                 .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::DarkGray)).title(info));
-            f.render_widget(table, chunks[0]);
+            f.render_widget(table, menu_chunks[1]);
         }
         Mode::List => {
             let header_cells = ["Fecha", "ID", "Tipo", "Título"];
